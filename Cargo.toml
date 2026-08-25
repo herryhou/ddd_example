@@ -1,0 +1,16 @@
+[package]
+name = "ddd"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+members = [
+    "domain",
+    "application",
+    "infrastructure",
+]
+
+[dependencies]
+application = { path = "application" }
+domain = { path = "domain" }
+infrastructure = { path = "infrastructure" }
