@@ -12,14 +12,14 @@ use crate::{
 pub struct GetOrderQueryService;
 
 impl GetOrderQueryService {
-    pub fn execute<Q>(
+    pub async fn execute<Q>(
         queries: &mut Q,
         query: GetOrderQuery,
     ) -> Result<Option<OrderView>, GetOrderError>
     where
         Q: OrderQueries,
     {
-        let view = queries.find_order(&query.order_id)?;
+        let view = queries.find_order(&query.order_id).await?;
 
         Ok(view)
     }
@@ -41,6 +41,7 @@ impl From<RepositoryError> for GetOrderError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use async_trait::async_trait;
     use domain::OrderId;
 
     // Test doubles: the ports defined by the application layer
@@ -49,8 +50,9 @@ mod tests {
         view: Option<OrderView>,
     }
 
+    #[async_trait]
     impl OrderQueries for FakeOrderQueries {
-        fn find_order(
+        async fn find_order(
             &mut self,
             _id: &OrderId,
         ) -> Result<Option<OrderView>, RepositoryError> {
@@ -73,25 +75,27 @@ mod tests {
         }
     }
 
-    #[test]
-    fn get_order_returns_view() {
+    #[tokio::test]
+    async fn get_order_returns_view() {
         let mut queries = FakeOrderQueries {
             view: Some(view()),
         };
 
         let result =
             GetOrderQueryService::execute(&mut queries, query())
+                .await
                 .unwrap();
 
         assert_eq!(result, Some(view()));
     }
 
-    #[test]
-    fn missing_order_returns_none() {
+    #[tokio::test]
+    async fn missing_order_returns_none() {
         let mut queries = FakeOrderQueries { view: None };
 
         let result =
             GetOrderQueryService::execute(&mut queries, query())
+                .await
                 .unwrap();
 
         assert!(result.is_none());

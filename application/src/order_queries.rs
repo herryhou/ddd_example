@@ -1,5 +1,6 @@
 // application/order_queries.rs
 
+use async_trait::async_trait;
 use crate::order_repository::RepositoryError;
 use domain::order::OrderId;
 
@@ -13,8 +14,9 @@ pub struct OrderView {
     pub total_cents: i64,
 }
 
+#[async_trait]
 pub trait OrderQueries {
-    fn find_order(
+    async fn find_order(
         &mut self,
         id: &OrderId,
     ) -> Result<Option<OrderView>, RepositoryError>;

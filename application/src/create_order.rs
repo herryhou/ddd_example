@@ -15,7 +15,7 @@ use domain::order::{
 pub struct CreateOrderService;
 
 impl CreateOrderService {
-    pub fn execute<R>(
+    pub async fn execute<R>(
         repository: &mut R,
         command: CreateOrderCommand,
     ) -> Result<(), CreateOrderError>
@@ -35,7 +35,7 @@ impl CreateOrderService {
             )?;
         }
 
-        repository.save(order)?;
+        repository.save(order).await?;
 
         Ok(())
     }
@@ -65,6 +65,7 @@ impl From<RepositoryError> for CreateOrderError {
 mod tests {
     use super::*;
     use crate::commands::OrderItemCommand;
+    use async_trait::async_trait;
     use domain::{
         CustomerId,
         Money,
@@ -86,8 +87,9 @@ mod tests {
         }
     }
 
+    #[async_trait]
     impl OrderRepository for FakeOrderRepository {
-        fn save(
+        async fn save(
             &mut self,
             order: Order,
         ) -> Result<(), RepositoryError> {
@@ -98,7 +100,7 @@ mod tests {
             Ok(())
         }
 
-        fn find_by_id(
+        async fn find_by_id(
             &mut self,
             id: &OrderId,
         ) -> Result<Option<Order>, RepositoryError> {
@@ -122,32 +124,35 @@ mod tests {
         }
     }
 
-    #[test]
-    fn create_saves_order_with_item_total() {
+    #[tokio::test]
+    async fn create_saves_order_with_item_total() {
         let mut repository = FakeOrderRepository::empty();
 
         CreateOrderService::execute(
             &mut repository,
             command(2),
         )
+        .await
         .unwrap();
 
         let saved = repository
             .find_by_id(&OrderId::new("order-1"))
+            .await
             .unwrap()
             .unwrap();
 
         assert_eq!(saved.total(), Money::new(10000));
     }
 
-    #[test]
-    fn zero_quantity_item_is_rejected() {
+    #[tokio::test]
+    async fn zero_quantity_item_is_rejected() {
         let mut repository = FakeOrderRepository::empty();
 
         let error = CreateOrderService::execute(
             &mut repository,
             command(0),
         )
+        .await
         .unwrap_err();
 
         assert!(matches!(

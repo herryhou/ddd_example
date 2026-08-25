@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use async_trait::async_trait;
 use application::order_queries::{
     OrderQueries,
     OrderView,
@@ -28,8 +29,9 @@ impl InMemoryOrderRepository {
     }
 }
 
+#[async_trait]
 impl OrderRepository for InMemoryOrderRepository {
-    fn save(
+    async fn save(
         &mut self,
         order: Order,
     ) -> Result<(), RepositoryError> {
@@ -38,7 +40,7 @@ impl OrderRepository for InMemoryOrderRepository {
         Ok(())
     }
 
-    fn find_by_id(
+    async fn find_by_id(
         &mut self,
         id: &OrderId,
     ) -> Result<Option<Order>, RepositoryError> {
@@ -46,8 +48,9 @@ impl OrderRepository for InMemoryOrderRepository {
     }
 }
 
+#[async_trait]
 impl OrderQueries for InMemoryOrderRepository {
-    fn find_order(
+    async fn find_order(
         &mut self,
         id: &OrderId,
     ) -> Result<Option<OrderView>, RepositoryError> {
@@ -78,8 +81,8 @@ mod tests {
         ProductId,
     };
 
-    #[test]
-    fn read_side_maps_saved_order_to_view() {
+    #[tokio::test]
+    async fn read_side_maps_saved_order_to_view() {
         let mut store = InMemoryOrderRepository::new();
 
         let mut order = Order::create(
@@ -95,10 +98,11 @@ mod tests {
             )
             .unwrap();
 
-        store.save(order).unwrap();
+        store.save(order).await.unwrap();
 
         let view = store
             .find_order(&OrderId::new("order-1"))
+            .await
             .unwrap()
             .unwrap();
 

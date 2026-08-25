@@ -5,4 +5,8 @@ edition = "2024"
 
 [dependencies]
 application = { path = "../application" }
+async-trait = "0.1"
 domain = { path = "../domain" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

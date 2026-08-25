@@ -22,7 +22,8 @@ use infrastructure::{
     order_event_handler::ConsoleOrderEventHandler,
 };
 
-fn main() {
+#[tokio::main]
+async fn main() {
     // Composition root: the only place that knows both the
     // use cases and the concrete infrastructure.
     let mut repository = InMemoryOrderRepository::new();
@@ -40,6 +41,7 @@ fn main() {
             }],
         },
     )
+    .await
     .unwrap();
 
     // Read side: query → query service → OrderView DTO.
@@ -49,6 +51,7 @@ fn main() {
             order_id: OrderId::new("order-1"),
         },
     )
+    .await
     .unwrap()
     .unwrap();
 
@@ -70,5 +73,6 @@ fn main() {
                 order_id: OrderId::new("order-1"),
             },
         )
+        .await
         .unwrap();
 }

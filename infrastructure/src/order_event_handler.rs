@@ -1,5 +1,6 @@
 // infrastructure/order_event_handler.rs
 
+use async_trait::async_trait;
 use application::event_handler::{
     DomainEventHandler,
     EventHandlerError,
@@ -8,8 +9,9 @@ use domain::order::DomainEvent;
 
 pub struct ConsoleOrderEventHandler;
 
+#[async_trait]
 impl DomainEventHandler for ConsoleOrderEventHandler {
-    fn handle(
+    async fn handle(
         &mut self,
         event: DomainEvent,
     ) -> Result<(), EventHandlerError> {
