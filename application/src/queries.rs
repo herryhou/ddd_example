@@ -1,4 +1,4 @@
-// application/queries.rs
+//! Input messages (queries) for the order read side.
 
 use domain::OrderId;
 

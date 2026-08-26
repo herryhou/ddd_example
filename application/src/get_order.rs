@@ -1,4 +1,4 @@
-// application/get_order.rs
+//! Query use case: fetch an order's read model by id.
 
 use crate::{
     order_queries::{
@@ -9,9 +9,9 @@ use crate::{
     queries::GetOrderQuery,
 };
 
-pub struct GetOrderQueryService;
+pub struct GetOrderHandler;
 
-impl GetOrderQueryService {
+impl GetOrderHandler {
     pub async fn execute<Q>(
         queries: &mut Q,
         query: GetOrderQuery,
@@ -25,17 +25,10 @@ impl GetOrderQueryService {
     }
 }
 
-// Payloads are read in tests and by future error handling.
-#[allow(dead_code)]
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum GetOrderError {
-    Repository(RepositoryError),
-}
-
-impl From<RepositoryError> for GetOrderError {
-    fn from(error: RepositoryError) -> Self {
-        Self::Repository(error)
-    }
+    #[error(transparent)]
+    Repository(#[from] RepositoryError),
 }
 
 #[cfg(test)]
@@ -71,7 +64,7 @@ mod tests {
 
     fn query() -> GetOrderQuery {
         GetOrderQuery {
-            order_id: OrderId::new("order-1"),
+            order_id: OrderId::new("order-1").unwrap(),
         }
     }
 
@@ -82,7 +75,7 @@ mod tests {
         };
 
         let result =
-            GetOrderQueryService::execute(&mut queries, query())
+            GetOrderHandler::execute(&mut queries, query())
                 .await
                 .unwrap();
 
@@ -94,7 +87,7 @@ mod tests {
         let mut queries = FakeOrderQueries { view: None };
 
         let result =
-            GetOrderQueryService::execute(&mut queries, query())
+            GetOrderHandler::execute(&mut queries, query())
                 .await
                 .unwrap();
 

@@ -1,4 +1,4 @@
-// application/commands.rs
+//! Input messages (commands) for the order use cases.
 
 use domain::{
     CustomerId,

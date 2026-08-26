@@ -1,4 +1,4 @@
-// application/order_repository.rs
+//! Port: persistence for the Order aggregate.
 
 use async_trait::async_trait;
 use domain::order::{Order, OrderId};
@@ -16,5 +16,6 @@ pub trait OrderRepository {
     ) -> Result<Option<Order>, RepositoryError>;
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("repository operation failed")]
 pub struct RepositoryError;

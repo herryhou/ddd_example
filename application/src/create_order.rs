@@ -1,4 +1,4 @@
-// application/create_order.rs
+//! Use case: create a draft order and persist it.
 
 use crate::{
     commands::CreateOrderCommand,
@@ -41,24 +41,12 @@ impl CreateOrderService {
     }
 }
 
-// Payloads are read in tests and by future error handling.
-#[allow(dead_code)]
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum CreateOrderError {
-    Domain(OrderError),
-    Repository(RepositoryError),
-}
-
-impl From<OrderError> for CreateOrderError {
-    fn from(error: OrderError) -> Self {
-        Self::Domain(error)
-    }
-}
-
-impl From<RepositoryError> for CreateOrderError {
-    fn from(error: RepositoryError) -> Self {
-        Self::Repository(error)
-    }
+    #[error(transparent)]
+    Domain(#[from] OrderError),
+    #[error(transparent)]
+    Repository(#[from] RepositoryError),
 }
 
 #[cfg(test)]
@@ -114,12 +102,12 @@ mod tests {
 
     fn command(quantity: u32) -> CreateOrderCommand {
         CreateOrderCommand {
-            order_id: OrderId::new("order-1"),
-            customer_id: CustomerId::new("customer-1"),
+            order_id: OrderId::new("order-1").unwrap(),
+            customer_id: CustomerId::new("customer-1").unwrap(),
             items: vec![OrderItemCommand {
-                product_id: ProductId::new("product-1"),
+                product_id: ProductId::new("product-1").unwrap(),
                 quantity,
-                unit_price: Money::new(5000),
+                unit_price: Money::new(5000).unwrap(),
             }],
         }
     }
@@ -136,12 +124,12 @@ mod tests {
         .unwrap();
 
         let saved = repository
-            .find_by_id(&OrderId::new("order-1"))
+            .find_by_id(&OrderId::new("order-1").unwrap())
             .await
             .unwrap()
             .unwrap();
 
-        assert_eq!(saved.total(), Money::new(10000));
+        assert_eq!(saved.total(), Money::new(10000).unwrap());
     }
 
     #[tokio::test]

@@ -1,4 +1,4 @@
-// application/event_handler.rs
+//! Port: subscriber for domain events raised by the aggregate.
 
 use async_trait::async_trait;
 use domain::order::DomainEvent;
@@ -11,5 +11,6 @@ pub trait DomainEventHandler {
     ) -> Result<(), EventHandlerError>;
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("event handler failed")]
 pub struct EventHandlerError;

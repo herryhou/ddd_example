@@ -1,4 +1,5 @@
-// infrastructure/order_event_handler.rs
+//! Adapter: handles domain events by printing them to the
+//! console.
 
 use async_trait::async_trait;
 use application::event_handler::{

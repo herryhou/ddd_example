@@ -1,4 +1,5 @@
-// application/confirm_order.rs
+//! Use case: confirm an order and hand its domain events to a
+//! handler.
 
 use crate::{
     commands::ConfirmOrderCommand,
@@ -13,25 +14,17 @@ use crate::{
 };
 use domain::order::OrderError;
 
-pub struct ConfirmOrderService<H> {
-    event_handler: H,
-}
+pub struct ConfirmOrderService;
 
-impl<H> ConfirmOrderService<H>
-where
-    H: DomainEventHandler,
-{
-    pub fn new(event_handler: H) -> Self {
-        Self { event_handler }
-    }
-
-    pub async fn execute<R>(
-        &mut self,
+impl ConfirmOrderService {
+    pub async fn execute<R, H>(
         repository: &mut R,
+        event_handler: &mut H,
         command: ConfirmOrderCommand,
     ) -> Result<(), ConfirmOrderError>
     where
         R: OrderRepository,
+        H: DomainEventHandler,
     {
         let mut order = repository
             .find_by_id(&command.order_id)
@@ -49,39 +42,23 @@ where
         // events. A real system would use an outbox to make
         // save + publish atomic.
         for event in events {
-            self.event_handler.handle(event).await?;
+            event_handler.handle(event).await?;
         }
 
         Ok(())
     }
 }
 
-// Payloads are read in tests and by future error handling.
-#[allow(dead_code)]
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum ConfirmOrderError {
+    #[error("no order with the given id")]
     OrderNotFound,
-    Repository(RepositoryError),
-    Domain(OrderError),
-    Event(EventHandlerError),
-}
-
-impl From<RepositoryError> for ConfirmOrderError {
-    fn from(error: RepositoryError) -> Self {
-        Self::Repository(error)
-    }
-}
-
-impl From<OrderError> for ConfirmOrderError {
-    fn from(error: OrderError) -> Self {
-        Self::Domain(error)
-    }
-}
-
-impl From<EventHandlerError> for ConfirmOrderError {
-    fn from(error: EventHandlerError) -> Self {
-        Self::Event(error)
-    }
+    #[error(transparent)]
+    Repository(#[from] RepositoryError),
+    #[error(transparent)]
+    Domain(#[from] OrderError),
+    #[error(transparent)]
+    Event(#[from] EventHandlerError),
 }
 
 #[cfg(test)]
@@ -158,15 +135,15 @@ mod tests {
 
     fn draft_order() -> Order {
         let mut order = Order::create(
-            OrderId::new("order-1"),
-            CustomerId::new("customer-1"),
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
         );
 
         order
             .add_item(
-                ProductId::new("product-1"),
+                ProductId::new("product-1").unwrap(),
                 2,
-                Money::new(5000),
+                Money::new(5000).unwrap(),
             )
             .unwrap();
 
@@ -175,7 +152,7 @@ mod tests {
 
     fn command() -> ConfirmOrderCommand {
         ConfirmOrderCommand {
-            order_id: OrderId::new("order-1"),
+            order_id: OrderId::new("order-1").unwrap(),
         }
     }
 
@@ -183,20 +160,19 @@ mod tests {
     async fn confirm_publishes_order_confirmed() {
         let mut repository =
             FakeOrderRepository::with_order(draft_order());
-        let mut service =
-            ConfirmOrderService::new(FakeEventHandler::default());
+        let mut event_handler = FakeEventHandler::default();
 
-        service
-            .execute(&mut repository, command())
-            .await
-            .unwrap();
+        ConfirmOrderService::execute(
+            &mut repository,
+            &mut event_handler,
+            command(),
+        )
+        .await
+        .unwrap();
 
-        assert_eq!(
-            service.event_handler.events.len(),
-            1
-        );
+        assert_eq!(event_handler.events.len(), 1);
         assert!(matches!(
-            service.event_handler.events[0],
+            event_handler.events[0],
             DomainEvent::OrderConfirmed { .. }
         ));
     }
@@ -205,18 +181,23 @@ mod tests {
     async fn confirming_twice_is_rejected() {
         let mut repository =
             FakeOrderRepository::with_order(draft_order());
-        let mut service =
-            ConfirmOrderService::new(FakeEventHandler::default());
+        let mut event_handler = FakeEventHandler::default();
 
-        service
-            .execute(&mut repository, command())
-            .await
-            .unwrap();
+        ConfirmOrderService::execute(
+            &mut repository,
+            &mut event_handler,
+            command(),
+        )
+        .await
+        .unwrap();
 
-        let error = service
-            .execute(&mut repository, command())
-            .await
-            .unwrap_err();
+        let error = ConfirmOrderService::execute(
+            &mut repository,
+            &mut event_handler,
+            command(),
+        )
+        .await
+        .unwrap_err();
 
         assert!(matches!(
             error,

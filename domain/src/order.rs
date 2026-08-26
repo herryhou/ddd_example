@@ -1,4 +1,6 @@
-// domain/order.rs
+//! The Order aggregate root: value objects, domain events, and
+//! the invariants that guard them.
+
 use super::money::Money;
 
 #[derive(Debug, Clone)]
@@ -8,12 +10,28 @@ pub enum DomainEvent {
     },
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum IdError {
+    #[error("id must not be empty")]
+    Empty,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProductId(String);
 
 impl ProductId {
-    pub fn new(value: impl Into<String>) -> Self {
-        Self(value.into())
+    pub fn new(value: impl Into<String>) -> Result<Self, IdError> {
+        let value = value.into();
+
+        if value.is_empty() {
+            return Err(IdError::Empty);
+        }
+
+        Ok(Self(value))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -21,8 +39,14 @@ impl ProductId {
 pub struct OrderId(String);
 
 impl OrderId {
-    pub fn new(value: impl Into<String>) -> Self {
-        Self(value.into())
+    pub fn new(value: impl Into<String>) -> Result<Self, IdError> {
+        let value = value.into();
+
+        if value.is_empty() {
+            return Err(IdError::Empty);
+        }
+
+        Ok(Self(value))
     }
 
     pub fn as_str(&self) -> &str {
@@ -34,8 +58,14 @@ impl OrderId {
 pub struct CustomerId(String);
 
 impl CustomerId {
-    pub fn new(value: impl Into<String>) -> Self {
-        Self(value.into())
+    pub fn new(value: impl Into<String>) -> Result<Self, IdError> {
+        let value = value.into();
+
+        if value.is_empty() {
+            return Err(IdError::Empty);
+        }
+
+        Ok(Self(value))
     }
 
     pub fn as_str(&self) -> &str {
@@ -45,8 +75,6 @@ impl CustomerId {
 
 #[derive(Debug, Clone)]
 pub struct OrderItem {
-    // Not read by the demo flow yet; part of the model.
-    #[allow(dead_code)]
     product_id: ProductId,
     quantity: u32,
     unit_price: Money,
@@ -89,6 +117,19 @@ impl Order {
     ) -> Result<(), OrderError> {
         if quantity == 0 {
             return Err(OrderError::InvalidQuantity);
+        }
+
+        // One line per product: adding the same product again
+        // increases the quantity of the existing line at its
+        // original unit price.
+        if let Some(item) = self
+            .items
+            .iter_mut()
+            .find(|item| item.product_id == product_id)
+        {
+            item.quantity += quantity;
+
+            return Ok(());
         }
 
         self.items.push(OrderItem {
@@ -147,9 +188,62 @@ impl Order {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum OrderError {
+    #[error("quantity must be greater than zero")]
     InvalidQuantity,
+    #[error("cannot confirm an empty order")]
     CannotConfirmEmptyOrder,
+    #[error("order is already confirmed")]
     AlreadyConfirmed,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_ids_are_rejected() {
+        assert!(matches!(
+            OrderId::new(""),
+            Err(IdError::Empty)
+        ));
+        assert!(matches!(
+            CustomerId::new(""),
+            Err(IdError::Empty)
+        ));
+        assert!(matches!(
+            ProductId::new(""),
+            Err(IdError::Empty)
+        ));
+    }
+
+    #[test]
+    fn adding_same_product_twice_merges_into_one_line() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+
+        order
+            .add_item(
+                ProductId::new("product-1").unwrap(),
+                2,
+                Money::new(3000).unwrap(),
+            )
+            .unwrap();
+        order
+            .add_item(
+                ProductId::new("product-1").unwrap(),
+                3,
+                Money::new(5000).unwrap(),
+            )
+            .unwrap();
+
+        // One line at the first unit price: 5 x 3000.
+        assert_eq!(
+            order.total(),
+            Money::new(15000).unwrap()
+        );
+    }
 }

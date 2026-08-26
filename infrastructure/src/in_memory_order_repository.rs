@@ -1,4 +1,4 @@
-// infrastructure/in_memory_order_repository.rs
+//! Adapter: an in-memory OrderRepository and OrderQueries.
 
 use std::collections::HashMap;
 
@@ -86,22 +86,22 @@ mod tests {
         let mut store = InMemoryOrderRepository::new();
 
         let mut order = Order::create(
-            OrderId::new("order-1"),
-            CustomerId::new("customer-1"),
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
         );
 
         order
             .add_item(
-                ProductId::new("product-1"),
+                ProductId::new("product-1").unwrap(),
                 2,
-                Money::new(5000),
+                Money::new(5000).unwrap(),
             )
             .unwrap();
 
         store.save(order).await.unwrap();
 
         let view = store
-            .find_order(&OrderId::new("order-1"))
+            .find_order(&OrderId::new("order-1").unwrap())
             .await
             .unwrap()
             .unwrap();

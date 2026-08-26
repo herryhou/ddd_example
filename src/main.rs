@@ -1,4 +1,5 @@
-// main.rs
+//! Composition root: the only place that wires concrete
+//! infrastructure adapters to the application-layer use cases.
 
 use application::{
     commands::{
@@ -8,7 +9,7 @@ use application::{
     },
     confirm_order::ConfirmOrderService,
     create_order::CreateOrderService,
-    get_order::GetOrderQueryService,
+    get_order::GetOrderHandler,
     queries::GetOrderQuery,
 };
 use domain::{
@@ -24,31 +25,32 @@ use infrastructure::{
 
 #[tokio::main]
 async fn main() {
-    // Composition root: the only place that knows both the
-    // use cases and the concrete infrastructure.
     let mut repository = InMemoryOrderRepository::new();
 
     // Use case: create a draft order.
     CreateOrderService::execute(
         &mut repository,
         CreateOrderCommand {
-            order_id: OrderId::new("order-1"),
-            customer_id: CustomerId::new("customer-1"),
+            order_id: OrderId::new("order-1").expect("valid id"),
+            customer_id: CustomerId::new("customer-1")
+                .expect("valid id"),
             items: vec![OrderItemCommand {
-                product_id: ProductId::new("product-1"),
+                product_id: ProductId::new("product-1")
+                    .expect("valid id"),
                 quantity: 2,
-                unit_price: Money::new(5000),
+                unit_price: Money::new(5000)
+                    .expect("positive amount"),
             }],
         },
     )
     .await
     .unwrap();
 
-    // Read side: query → query service → OrderView DTO.
-    let view = GetOrderQueryService::execute(
+    // Read side: query → handler → OrderView DTO.
+    let view = GetOrderHandler::execute(
         &mut repository,
         GetOrderQuery {
-            order_id: OrderId::new("order-1"),
+            order_id: OrderId::new("order-1").expect("valid id"),
         },
     )
     .await
@@ -63,16 +65,16 @@ async fn main() {
         view.status,
     );
 
-    // Use case: confirm it.
-    let mut service = ConfirmOrderService::new(ConsoleOrderEventHandler);
+    // Use case: confirm it and publish the domain event.
+    let mut event_handler = ConsoleOrderEventHandler;
 
-    service
-        .execute(
-            &mut repository,
-            ConfirmOrderCommand {
-                order_id: OrderId::new("order-1"),
-            },
-        )
-        .await
-        .unwrap();
+    ConfirmOrderService::execute(
+        &mut repository,
+        &mut event_handler,
+        ConfirmOrderCommand {
+            order_id: OrderId::new("order-1").expect("valid id"),
+        },
+    )
+    .await
+    .unwrap();
 }

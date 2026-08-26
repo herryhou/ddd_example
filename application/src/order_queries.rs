@@ -1,4 +1,5 @@
-// application/order_queries.rs
+//! Port: the read side for orders. `OrderView` is the read
+//! model queries return.
 
 use async_trait::async_trait;
 use crate::order_repository::RepositoryError;
