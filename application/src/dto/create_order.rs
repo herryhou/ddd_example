@@ -1,4 +1,4 @@
-//! Input messages (commands) for the order use cases.
+//! Input message for the create-order use case.
 
 use domain::{
     CustomerId,
@@ -17,8 +17,4 @@ pub struct CreateOrderCommand {
     pub order_id: OrderId,
     pub customer_id: CustomerId,
     pub items: Vec<OrderItemCommand>,
-}
-
-pub struct ConfirmOrderCommand {
-    pub order_id: OrderId,
 }

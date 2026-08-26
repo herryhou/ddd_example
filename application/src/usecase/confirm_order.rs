@@ -2,12 +2,12 @@
 //! handler.
 
 use crate::{
-    commands::ConfirmOrderCommand,
-    event_handler::{
+    dto::confirm_order::ConfirmOrderCommand,
+    port::event_handler::{
         DomainEventHandler,
         EventHandlerError,
     },
-    order_repository::{
+    port::order_repository::{
         OrderRepository,
         RepositoryError,
     },

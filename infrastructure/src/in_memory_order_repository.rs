@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use application::order_queries::{
+use application::port::order_queries::{
     OrderQueries,
     OrderView,
 };
-use application::order_repository::{
+use application::port::order_repository::{
     OrderRepository,
     RepositoryError,
 };
@@ -73,7 +73,7 @@ impl OrderQueries for InMemoryOrderRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use application::order_queries::OrderView;
+    use application::port::order_queries::OrderView;
     use domain::order::Order;
     use domain::{
         CustomerId,

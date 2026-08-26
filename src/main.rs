@@ -2,15 +2,15 @@
 //! infrastructure adapters to the application-layer use cases.
 
 use application::{
-    commands::{
-        ConfirmOrderCommand,
+    dto::confirm_order::ConfirmOrderCommand,
+    dto::create_order::{
         CreateOrderCommand,
         OrderItemCommand,
     },
-    confirm_order::ConfirmOrderService,
-    create_order::CreateOrderService,
-    get_order::GetOrderHandler,
-    queries::GetOrderQuery,
+    dto::get_order::GetOrderQuery,
+    usecase::confirm_order::ConfirmOrderService,
+    usecase::create_order::CreateOrderService,
+    usecase::get_order::GetOrderHandler,
 };
 use domain::{
     CustomerId,

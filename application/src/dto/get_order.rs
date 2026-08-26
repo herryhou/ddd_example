@@ -1,4 +1,4 @@
-//! Input messages (queries) for the order read side.
+//! Input message for the get-order query.
 
 use domain::OrderId;
 

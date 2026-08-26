@@ -2,7 +2,7 @@
 //! console.
 
 use async_trait::async_trait;
-use application::event_handler::{
+use application::port::event_handler::{
     DomainEventHandler,
     EventHandlerError,
 };

@@ -17,6 +17,9 @@ ddd/
 ├── src/main.rs         composition root — wires concrete infra to use cases
 ├── domain/             the business model; depends on nothing
 ├── application/        use cases; depends only on domain
+│   ├── dto/            *Command / *Query messages the outside world sends
+│   ├── port/           traits the use cases depend on (repo, queries, events)
+│   └── usecase/        one module per use case
 └── infrastructure/     adapters; implements application's ports
 ```
 
@@ -42,7 +45,8 @@ CreateOrderCommand  ─▶ CreateOrderService::execute(&mut repo, cmd)
 ConfirmOrderCommand ─▶ ConfirmOrderService::execute(&mut repo, cmd, handler)
 ```
 
-1. The service loads the aggregate through the repository port.
+1. The service creates the aggregate (`Order::create`) or loads it
+   through the repository port.
 2. The aggregate enforces its own invariants (`confirm` rejects an
    empty or already-confirmed order; `add_item` rejects quantity 0)
    and records domain events.
@@ -52,7 +56,7 @@ ConfirmOrderCommand ─▶ ConfirmOrderService::execute(&mut repo, cmd, handler)
 ## Read path (query side)
 
 ```
-GetOrderQuery ─▶ GetOrderQueryService::execute(&mut queries, qry) ─▶ OrderView
+GetOrderQuery ─▶ GetOrderHandler::execute(&mut queries, qry) ─▶ OrderView
 ```
 
 The read port (`OrderQueries`) returns `OrderView`, a DTO of plain
@@ -61,12 +65,27 @@ A missing order is `None`, not an error. Write and read share one
 in-memory store but separate ports; swapping in a projected read model
 later touches only `infrastructure`.
 
-|                | write                    | read                       |
-| -------------- | ------------------------ | -------------------------- |
-| message        | `commands.rs`            | `queries.rs`               |
-| service        | `*Service::execute(…)`   | `GetOrderQueryService`     |
-| port           | `OrderRepository`        | `OrderQueries`             |
-| returns        | `()` (events as side effect) | `Option<OrderView>`    |
+|              | write                        | read                    |
+| ------------ | ---------------------------- | ----------------------- |
+| message      | `*Command` (in `dto/`)       | `*Query` (in `dto/`)    |
+| use case     | `*Service::execute(…)`       | `*Handler::execute(…)`  |
+| port         | `OrderRepository`            | `OrderQueries`          |
+| returns      | `()` (events as side effect) | `Option<OrderView>`     |
+
+### Naming rules (CQRS)
+
+A name's suffix says which side of the CQRS split it lives on:
+
+- **`Command` / `Service`** — write side. The service loads the
+  aggregate, runs domain logic, saves through `OrderRepository`, and
+  publishes events.
+- **`Query` / `Handler`** — read side. The handler delegates to
+  `OrderQueries` and returns a view DTO; no aggregate, no writes, no
+  events.
+
+So the read use case is `GetOrderHandler::execute(GetOrderQuery)`,
+not `GetOrderService::execute(GetOrderCommand)`: a "Service" taking a
+"Command" promises state changes this body never makes.
 
 ## Design decisions
 
@@ -77,6 +96,9 @@ later touches only `infrastructure`.
 - **Ports live in `application`**, implemented in `infrastructure` —
   dependency inversion, so the use cases stay unaware of storage or
   delivery details.
+- **Ports and use cases are async** (`#[async_trait]`, `async fn
+  execute`, tokio in `main`), so I/O-backed adapters drop in without
+  touching use-case code.
 - **Tests use only ports**: every service test runs against in-test
   fakes; no infrastructure is loaded.
 

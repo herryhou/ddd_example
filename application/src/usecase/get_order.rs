@@ -1,12 +1,12 @@
 //! Query use case: fetch an order's read model by id.
 
 use crate::{
-    order_queries::{
+    dto::get_order::GetOrderQuery,
+    port::order_queries::{
         OrderQueries,
         OrderView,
     },
-    order_repository::RepositoryError,
-    queries::GetOrderQuery,
+    port::order_repository::RepositoryError,
 };
 
 pub struct GetOrderHandler;

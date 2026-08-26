@@ -2,7 +2,7 @@
 //! model queries return.
 
 use async_trait::async_trait;
-use crate::order_repository::RepositoryError;
+use crate::port::order_repository::RepositoryError;
 use domain::order::OrderId;
 
 // The read model: plain data with no domain types, so query

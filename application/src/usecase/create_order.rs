@@ -1,8 +1,8 @@
 //! Use case: create a draft order and persist it.
 
 use crate::{
-    commands::CreateOrderCommand,
-    order_repository::{
+    dto::create_order::CreateOrderCommand,
+    port::order_repository::{
         OrderRepository,
         RepositoryError,
     },
@@ -52,7 +52,7 @@ pub enum CreateOrderError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::OrderItemCommand;
+    use crate::dto::create_order::OrderItemCommand;
     use async_trait::async_trait;
     use domain::{
         CustomerId,
