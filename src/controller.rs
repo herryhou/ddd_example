@@ -69,7 +69,7 @@ where
                 .collect::<Result<Vec<_>, ControllerError>>()?,
         };
 
-        CreateOrderService::execute(&mut self.repository, command).await?;
+        CreateOrderService::execute(&mut self.repository, &mut self.event_handler, command).await?;
 
         Ok(())
     }
@@ -187,11 +187,17 @@ mod tests {
 
         assert_eq!(confirmed.status, "Confirmed");
 
+        // create publishes OrderCreated + ItemAdded, confirm
+        // publishes OrderConfirmed.
         assert_eq!(
             app.event_handler.events.len(),
-            1,
-            "confirm should publish exactly one event"
+            3,
+            "create should publish 2 events and confirm 1"
         );
+        assert!(matches!(
+            app.event_handler.events[2],
+            domain::order::DomainEvent::OrderConfirmed { .. }
+        ));
     }
 
     #[tokio::test]

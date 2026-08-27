@@ -118,6 +118,10 @@ mod tests {
             )
             .unwrap();
 
+        // A stored draft went through CreateOrderService, which
+        // already published the creation events.
+        order.pull_events();
+
         order
     }
 

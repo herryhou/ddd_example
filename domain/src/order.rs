@@ -3,9 +3,21 @@
 
 use super::money::Money;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DomainEvent {
-    OrderConfirmed { order_id: OrderId },
+    OrderCreated {
+        order_id: OrderId,
+        customer_id: CustomerId,
+    },
+    ItemAdded {
+        order_id: OrderId,
+        product_id: ProductId,
+        quantity: u32,
+        unit_price: Money,
+    },
+    OrderConfirmed {
+        order_id: OrderId,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -95,13 +107,20 @@ pub struct Order {
 
 impl Order {
     pub fn create(id: OrderId, customer_id: CustomerId) -> Self {
-        Self {
-            id,
-            customer_id,
+        let mut order = Self {
+            id: id.clone(),
+            customer_id: customer_id.clone(),
             items: Vec::new(),
             status: OrderStatus::Draft,
             events: Vec::new(),
-        }
+        };
+
+        order.events.push(DomainEvent::OrderCreated {
+            order_id: id,
+            customer_id,
+        });
+
+        order
     }
 
     pub fn add_item(
@@ -123,11 +142,18 @@ impl Order {
             .find(|item| item.product_id == product_id)
         {
             item.quantity += quantity;
-
-            return Ok(());
+        } else {
+            self.items.push(OrderItem {
+                product_id: product_id.clone(),
+                quantity,
+                unit_price,
+            });
         }
 
-        self.items.push(OrderItem {
+        // The event reports what this call added, not the merged
+        // line total.
+        self.events.push(DomainEvent::ItemAdded {
+            order_id: self.id.clone(),
             product_id,
             quantity,
             unit_price,
@@ -222,5 +248,102 @@ mod tests {
 
         // One line at the first unit price: 5 x 3000.
         assert_eq!(order.total(), Money::new(15000).unwrap());
+    }
+
+    #[test]
+    fn create_records_order_created() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+
+        assert_eq!(
+            order.pull_events(),
+            vec![DomainEvent::OrderCreated {
+                order_id: OrderId::new("order-1").unwrap(),
+                customer_id: CustomerId::new("customer-1").unwrap(),
+            }]
+        );
+    }
+
+    #[test]
+    fn add_item_records_item_added() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+        order.pull_events();
+
+        order
+            .add_item(
+                ProductId::new("product-1").unwrap(),
+                2,
+                Money::new(3000).unwrap(),
+            )
+            .unwrap();
+
+        assert_eq!(
+            order.pull_events(),
+            vec![DomainEvent::ItemAdded {
+                order_id: OrderId::new("order-1").unwrap(),
+                product_id: ProductId::new("product-1").unwrap(),
+                quantity: 2,
+                unit_price: Money::new(3000).unwrap(),
+            }]
+        );
+    }
+
+    #[test]
+    fn adding_same_product_twice_records_each_addition() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+        order.pull_events();
+
+        order
+            .add_item(
+                ProductId::new("product-1").unwrap(),
+                2,
+                Money::new(3000).unwrap(),
+            )
+            .unwrap();
+        order
+            .add_item(
+                ProductId::new("product-1").unwrap(),
+                3,
+                Money::new(5000).unwrap(),
+            )
+            .unwrap();
+
+        // Each call records what it added, not the merged total.
+        assert_eq!(
+            order.pull_events(),
+            vec![
+                DomainEvent::ItemAdded {
+                    order_id: OrderId::new("order-1").unwrap(),
+                    product_id: ProductId::new("product-1").unwrap(),
+                    quantity: 2,
+                    unit_price: Money::new(3000).unwrap(),
+                },
+                DomainEvent::ItemAdded {
+                    order_id: OrderId::new("order-1").unwrap(),
+                    product_id: ProductId::new("product-1").unwrap(),
+                    quantity: 3,
+                    unit_price: Money::new(5000).unwrap(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn pull_events_drains_pending_events() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+
+        assert!(!order.pull_events().is_empty());
+        assert!(order.pull_events().is_empty());
     }
 }

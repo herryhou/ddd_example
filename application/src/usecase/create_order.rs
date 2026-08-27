@@ -1,7 +1,9 @@
-//! Use case: create a draft order and persist it.
+//! Use case: create a draft order, persist it, and hand its
+//! domain events to a handler.
 
 use crate::{
     dto::create_order::CreateOrderCommand,
+    port::event_handler::{DomainEventHandler, EventHandlerError},
     port::order_repository::{OrderRepository, RepositoryError},
 };
 use domain::order::{Order, OrderError};
@@ -9,12 +11,14 @@ use domain::order::{Order, OrderError};
 pub struct CreateOrderService;
 
 impl CreateOrderService {
-    pub async fn execute<R>(
+    pub async fn execute<R, H>(
         repository: &mut R,
+        event_handler: &mut H,
         command: CreateOrderCommand,
     ) -> Result<(), CreateOrderError>
     where
         R: OrderRepository,
+        H: DomainEventHandler,
     {
         let mut order = Order::create(command.order_id, command.customer_id);
 
@@ -22,7 +26,15 @@ impl CreateOrderService {
             order.add_item(item.product_id, item.quantity, item.unit_price)?;
         }
 
+        let events = order.pull_events();
+
         repository.save(order).await?;
+
+        // The order is already saved when events are handed to
+        // the handler; see confirm_order for the outbox caveat.
+        for event in events {
+            event_handler.handle(event).await?;
+        }
 
         Ok(())
     }
@@ -34,13 +46,17 @@ pub enum CreateOrderError {
     Domain(#[from] OrderError),
     #[error(transparent)]
     Repository(#[from] RepositoryError),
+    #[error(transparent)]
+    Event(#[from] EventHandlerError),
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::dto::create_order::OrderItemCommand;
+    use crate::port::event_handler::{DomainEventHandler, EventHandlerError};
     use async_trait::async_trait;
+    use domain::order::DomainEvent;
     use domain::{CustomerId, Money, OrderId, ProductId};
 
     // Test doubles: the ports defined by the application layer
@@ -52,6 +68,20 @@ mod tests {
     impl FakeOrderRepository {
         fn empty() -> Self {
             Self { orders: Vec::new() }
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeEventHandler {
+        events: Vec<DomainEvent>,
+    }
+
+    #[async_trait]
+    impl DomainEventHandler for FakeEventHandler {
+        async fn handle(&mut self, event: DomainEvent) -> Result<(), EventHandlerError> {
+            self.events.push(event);
+
+            Ok(())
         }
     }
 
@@ -84,8 +114,9 @@ mod tests {
     #[tokio::test]
     async fn create_saves_order_with_item_total() {
         let mut repository = FakeOrderRepository::empty();
+        let mut event_handler = FakeEventHandler::default();
 
-        CreateOrderService::execute(&mut repository, command(2))
+        CreateOrderService::execute(&mut repository, &mut event_handler, command(2))
             .await
             .unwrap();
 
@@ -101,8 +132,9 @@ mod tests {
     #[tokio::test]
     async fn zero_quantity_item_is_rejected() {
         let mut repository = FakeOrderRepository::empty();
+        let mut event_handler = FakeEventHandler::default();
 
-        let error = CreateOrderService::execute(&mut repository, command(0))
+        let error = CreateOrderService::execute(&mut repository, &mut event_handler, command(0))
             .await
             .unwrap_err();
 
@@ -110,5 +142,31 @@ mod tests {
             error,
             CreateOrderError::Domain(OrderError::InvalidQuantity)
         ));
+    }
+
+    #[tokio::test]
+    async fn create_publishes_order_created_and_item_added() {
+        let mut repository = FakeOrderRepository::empty();
+        let mut event_handler = FakeEventHandler::default();
+
+        CreateOrderService::execute(&mut repository, &mut event_handler, command(2))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            event_handler.events,
+            vec![
+                DomainEvent::OrderCreated {
+                    order_id: OrderId::new("order-1").unwrap(),
+                    customer_id: CustomerId::new("customer-1").unwrap(),
+                },
+                DomainEvent::ItemAdded {
+                    order_id: OrderId::new("order-1").unwrap(),
+                    product_id: ProductId::new("product-1").unwrap(),
+                    quantity: 2,
+                    unit_price: Money::new(5000).unwrap(),
+                },
+            ]
+        );
     }
 }

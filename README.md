@@ -41,15 +41,16 @@ compile.
 ## Write path (command side)
 
 ```
-CreateOrderCommand  ─▶ CreateOrderService::execute(&mut repo, cmd)
-ConfirmOrderCommand ─▶ ConfirmOrderService::execute(&mut repo, cmd, handler)
+CreateOrderCommand  ─▶ CreateOrderService::execute(&mut repo, handler, cmd)
+ConfirmOrderCommand ─▶ ConfirmOrderService::execute(&mut repo, handler, cmd)
 ```
 
 1. The service creates the aggregate (`Order::create`) or loads it
    through the repository port.
 2. The aggregate enforces its own invariants (`confirm` rejects an
    empty or already-confirmed order; `add_item` rejects quantity 0)
-   and records domain events.
+   and records domain events (`OrderCreated`, `ItemAdded` per call —
+   reporting what was added, not the merged line — `OrderConfirmed`).
 3. The service saves, then publishes the pulled events. (Save + publish
    is not atomic here — a real system would use an outbox.)
 
@@ -109,6 +110,8 @@ cargo run
 ```
 
 ```
+Order OrderId("order-1") was created for customer CustomerId("customer-1") from domain-event
+Order OrderId("order-1") had 2 x ProductId("product-1") at Money { cents: 5000 } added from domain-event
 Order order-1 for customer-1: 10000 cents (Draft)
 Order OrderId("order-1") was confirmed from domain-event
 ```
