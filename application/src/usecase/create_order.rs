@@ -2,15 +2,9 @@
 
 use crate::{
     dto::create_order::CreateOrderCommand,
-    port::order_repository::{
-        OrderRepository,
-        RepositoryError,
-    },
+    port::order_repository::{OrderRepository, RepositoryError},
 };
-use domain::order::{
-    Order,
-    OrderError,
-};
+use domain::order::{Order, OrderError};
 
 pub struct CreateOrderService;
 
@@ -22,17 +16,10 @@ impl CreateOrderService {
     where
         R: OrderRepository,
     {
-        let mut order = Order::create(
-            command.order_id,
-            command.customer_id,
-        );
+        let mut order = Order::create(command.order_id, command.customer_id);
 
         for item in command.items {
-            order.add_item(
-                item.product_id,
-                item.quantity,
-                item.unit_price,
-            )?;
+            order.add_item(item.product_id, item.quantity, item.unit_price)?;
         }
 
         repository.save(order).await?;
@@ -54,12 +41,7 @@ mod tests {
     use super::*;
     use crate::dto::create_order::OrderItemCommand;
     use async_trait::async_trait;
-    use domain::{
-        CustomerId,
-        Money,
-        OrderId,
-        ProductId,
-    };
+    use domain::{CustomerId, Money, OrderId, ProductId};
 
     // Test doubles: the ports defined by the application layer
     // are all a test needs — no infrastructure required.
@@ -69,34 +51,21 @@ mod tests {
 
     impl FakeOrderRepository {
         fn empty() -> Self {
-            Self {
-                orders: Vec::new(),
-            }
+            Self { orders: Vec::new() }
         }
     }
 
     #[async_trait]
     impl OrderRepository for FakeOrderRepository {
-        async fn save(
-            &mut self,
-            order: Order,
-        ) -> Result<(), RepositoryError> {
-            self.orders
-                .retain(|o| o.id() != order.id());
+        async fn save(&mut self, order: Order) -> Result<(), RepositoryError> {
+            self.orders.retain(|o| o.id() != order.id());
             self.orders.push(order);
 
             Ok(())
         }
 
-        async fn find_by_id(
-            &mut self,
-            id: &OrderId,
-        ) -> Result<Option<Order>, RepositoryError> {
-            Ok(self
-                .orders
-                .iter()
-                .find(|o| o.id() == id)
-                .cloned())
+        async fn find_by_id(&mut self, id: &OrderId) -> Result<Option<Order>, RepositoryError> {
+            Ok(self.orders.iter().find(|o| o.id() == id).cloned())
         }
     }
 
@@ -116,12 +85,9 @@ mod tests {
     async fn create_saves_order_with_item_total() {
         let mut repository = FakeOrderRepository::empty();
 
-        CreateOrderService::execute(
-            &mut repository,
-            command(2),
-        )
-        .await
-        .unwrap();
+        CreateOrderService::execute(&mut repository, command(2))
+            .await
+            .unwrap();
 
         let saved = repository
             .find_by_id(&OrderId::new("order-1").unwrap())
@@ -136,18 +102,13 @@ mod tests {
     async fn zero_quantity_item_is_rejected() {
         let mut repository = FakeOrderRepository::empty();
 
-        let error = CreateOrderService::execute(
-            &mut repository,
-            command(0),
-        )
-        .await
-        .unwrap_err();
+        let error = CreateOrderService::execute(&mut repository, command(0))
+            .await
+            .unwrap_err();
 
         assert!(matches!(
             error,
-            CreateOrderError::Domain(
-                OrderError::InvalidQuantity
-            )
+            CreateOrderError::Domain(OrderError::InvalidQuantity)
         ));
     }
 }

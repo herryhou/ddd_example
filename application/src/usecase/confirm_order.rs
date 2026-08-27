@@ -3,14 +3,8 @@
 
 use crate::{
     dto::confirm_order::ConfirmOrderCommand,
-    port::event_handler::{
-        DomainEventHandler,
-        EventHandlerError,
-    },
-    port::order_repository::{
-        OrderRepository,
-        RepositoryError,
-    },
+    port::event_handler::{DomainEventHandler, EventHandlerError},
+    port::order_repository::{OrderRepository, RepositoryError},
 };
 use domain::order::OrderError;
 
@@ -65,17 +59,8 @@ pub enum ConfirmOrderError {
 mod tests {
     use super::*;
     use async_trait::async_trait;
-    use domain::{
-        CustomerId,
-        Money,
-        OrderId,
-        ProductId,
-    };
-    use domain::order::{
-        DomainEvent,
-        Order,
-        OrderError,
-    };
+    use domain::order::{DomainEvent, Order, OrderError};
+    use domain::{CustomerId, Money, OrderId, ProductId};
 
     // Test doubles: the ports defined by the application layer
     // are all a test needs — no infrastructure required.
@@ -93,26 +78,15 @@ mod tests {
 
     #[async_trait]
     impl OrderRepository for FakeOrderRepository {
-        async fn save(
-            &mut self,
-            order: Order,
-        ) -> Result<(), RepositoryError> {
-            self.orders
-                .retain(|o| o.id() != order.id());
+        async fn save(&mut self, order: Order) -> Result<(), RepositoryError> {
+            self.orders.retain(|o| o.id() != order.id());
             self.orders.push(order);
 
             Ok(())
         }
 
-        async fn find_by_id(
-            &mut self,
-            id: &OrderId,
-        ) -> Result<Option<Order>, RepositoryError> {
-            Ok(self
-                .orders
-                .iter()
-                .find(|o| o.id() == id)
-                .cloned())
+        async fn find_by_id(&mut self, id: &OrderId) -> Result<Option<Order>, RepositoryError> {
+            Ok(self.orders.iter().find(|o| o.id() == id).cloned())
         }
     }
 
@@ -123,10 +97,7 @@ mod tests {
 
     #[async_trait]
     impl DomainEventHandler for FakeEventHandler {
-        async fn handle(
-            &mut self,
-            event: DomainEvent,
-        ) -> Result<(), EventHandlerError> {
+        async fn handle(&mut self, event: DomainEvent) -> Result<(), EventHandlerError> {
             self.events.push(event);
 
             Ok(())
@@ -158,17 +129,12 @@ mod tests {
 
     #[tokio::test]
     async fn confirm_publishes_order_confirmed() {
-        let mut repository =
-            FakeOrderRepository::with_order(draft_order());
+        let mut repository = FakeOrderRepository::with_order(draft_order());
         let mut event_handler = FakeEventHandler::default();
 
-        ConfirmOrderService::execute(
-            &mut repository,
-            &mut event_handler,
-            command(),
-        )
-        .await
-        .unwrap();
+        ConfirmOrderService::execute(&mut repository, &mut event_handler, command())
+            .await
+            .unwrap();
 
         assert_eq!(event_handler.events.len(), 1);
         assert!(matches!(
@@ -179,31 +145,20 @@ mod tests {
 
     #[tokio::test]
     async fn confirming_twice_is_rejected() {
-        let mut repository =
-            FakeOrderRepository::with_order(draft_order());
+        let mut repository = FakeOrderRepository::with_order(draft_order());
         let mut event_handler = FakeEventHandler::default();
 
-        ConfirmOrderService::execute(
-            &mut repository,
-            &mut event_handler,
-            command(),
-        )
-        .await
-        .unwrap();
+        ConfirmOrderService::execute(&mut repository, &mut event_handler, command())
+            .await
+            .unwrap();
 
-        let error = ConfirmOrderService::execute(
-            &mut repository,
-            &mut event_handler,
-            command(),
-        )
-        .await
-        .unwrap_err();
+        let error = ConfirmOrderService::execute(&mut repository, &mut event_handler, command())
+            .await
+            .unwrap_err();
 
         assert!(matches!(
             error,
-            ConfirmOrderError::Domain(
-                OrderError::AlreadyConfirmed
-            )
+            ConfirmOrderError::Domain(OrderError::AlreadyConfirmed)
         ));
     }
 }

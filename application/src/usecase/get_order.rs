@@ -2,10 +2,7 @@
 
 use crate::{
     dto::get_order::GetOrderQuery,
-    port::order_queries::{
-        OrderQueries,
-        OrderView,
-    },
+    port::order_queries::{OrderQueries, OrderView},
     port::order_repository::RepositoryError,
 };
 
@@ -70,14 +67,11 @@ mod tests {
 
     #[tokio::test]
     async fn get_order_returns_view() {
-        let mut queries = FakeOrderQueries {
-            view: Some(view()),
-        };
+        let mut queries = FakeOrderQueries { view: Some(view()) };
 
-        let result =
-            GetOrderHandler::execute(&mut queries, query())
-                .await
-                .unwrap();
+        let result = GetOrderHandler::execute(&mut queries, query())
+            .await
+            .unwrap();
 
         assert_eq!(result, Some(view()));
     }
@@ -86,10 +80,9 @@ mod tests {
     async fn missing_order_returns_none() {
         let mut queries = FakeOrderQueries { view: None };
 
-        let result =
-            GetOrderHandler::execute(&mut queries, query())
-                .await
-                .unwrap();
+        let result = GetOrderHandler::execute(&mut queries, query())
+            .await
+            .unwrap();
 
         assert!(result.is_none());
     }

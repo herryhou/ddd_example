@@ -5,10 +5,7 @@ use domain::order::DomainEvent;
 
 #[async_trait]
 pub trait DomainEventHandler {
-    async fn handle(
-        &mut self,
-        event: DomainEvent,
-    ) -> Result<(), EventHandlerError>;
+    async fn handle(&mut self, event: DomainEvent) -> Result<(), EventHandlerError>;
 }
 
 #[derive(Debug, thiserror::Error)]

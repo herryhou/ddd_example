@@ -1,11 +1,6 @@
 //! Input message for the create-order use case.
 
-use domain::{
-    CustomerId,
-    Money,
-    OrderId,
-    ProductId,
-};
+use domain::{CustomerId, Money, OrderId, ProductId};
 
 pub struct OrderItemCommand {
     pub product_id: ProductId,

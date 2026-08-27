@@ -5,9 +5,7 @@ use super::money::Money;
 
 #[derive(Debug, Clone)]
 pub enum DomainEvent {
-    OrderConfirmed {
-        order_id: OrderId,
-    },
+    OrderConfirmed { order_id: OrderId },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -96,10 +94,7 @@ pub struct Order {
 }
 
 impl Order {
-    pub fn create(
-        id: OrderId,
-        customer_id: CustomerId,
-    ) -> Self {
+    pub fn create(id: OrderId, customer_id: CustomerId) -> Self {
         Self {
             id,
             customer_id,
@@ -152,23 +147,17 @@ impl Order {
 
         self.status = OrderStatus::Confirmed;
 
-        self.events.push(
-            DomainEvent::OrderConfirmed {
-                order_id: self.id.clone(),
-            },
-        );
+        self.events.push(DomainEvent::OrderConfirmed {
+            order_id: self.id.clone(),
+        });
 
         Ok(())
     }
 
     pub fn total(&self) -> Money {
-        self.items.iter().fold(
-            Money::zero(),
-            |sum, item| {
-                sum + item.unit_price
-                    * item.quantity
-            },
-        )
+        self.items.iter().fold(Money::zero(), |sum, item| {
+            sum + item.unit_price * item.quantity
+        })
     }
 
     pub fn pull_events(&mut self) -> Vec<DomainEvent> {
@@ -204,18 +193,9 @@ mod tests {
 
     #[test]
     fn empty_ids_are_rejected() {
-        assert!(matches!(
-            OrderId::new(""),
-            Err(IdError::Empty)
-        ));
-        assert!(matches!(
-            CustomerId::new(""),
-            Err(IdError::Empty)
-        ));
-        assert!(matches!(
-            ProductId::new(""),
-            Err(IdError::Empty)
-        ));
+        assert!(matches!(OrderId::new(""), Err(IdError::Empty)));
+        assert!(matches!(CustomerId::new(""), Err(IdError::Empty)));
+        assert!(matches!(ProductId::new(""), Err(IdError::Empty)));
     }
 
     #[test]
@@ -241,9 +221,6 @@ mod tests {
             .unwrap();
 
         // One line at the first unit price: 5 x 3000.
-        assert_eq!(
-            order.total(),
-            Money::new(15000).unwrap()
-        );
+        assert_eq!(order.total(), Money::new(15000).unwrap());
     }
 }

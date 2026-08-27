@@ -55,10 +55,7 @@ mod tests {
 
     #[test]
     fn negative_amount_is_rejected() {
-        assert!(matches!(
-            Money::new(-1),
-            Err(MoneyError::Negative)
-        ));
+        assert!(matches!(Money::new(-1), Err(MoneyError::Negative)));
     }
 
     #[test]

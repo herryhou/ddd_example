@@ -2,20 +2,10 @@
 
 use std::collections::HashMap;
 
+use application::port::order_queries::{OrderQueries, OrderView};
+use application::port::order_repository::{OrderRepository, RepositoryError};
 use async_trait::async_trait;
-use application::port::order_queries::{
-    OrderQueries,
-    OrderView,
-};
-use application::port::order_repository::{
-    OrderRepository,
-    RepositoryError,
-};
-use domain::order::{
-    Order,
-    OrderId,
-    OrderStatus,
-};
+use domain::order::{Order, OrderId, OrderStatus};
 
 pub struct InMemoryOrderRepository {
     orders: HashMap<OrderId, Order>,
@@ -31,35 +21,23 @@ impl InMemoryOrderRepository {
 
 #[async_trait]
 impl OrderRepository for InMemoryOrderRepository {
-    async fn save(
-        &mut self,
-        order: Order,
-    ) -> Result<(), RepositoryError> {
+    async fn save(&mut self, order: Order) -> Result<(), RepositoryError> {
         self.orders.insert(order.id().clone(), order);
 
         Ok(())
     }
 
-    async fn find_by_id(
-        &mut self,
-        id: &OrderId,
-    ) -> Result<Option<Order>, RepositoryError> {
+    async fn find_by_id(&mut self, id: &OrderId) -> Result<Option<Order>, RepositoryError> {
         Ok(self.orders.get(id).cloned())
     }
 }
 
 #[async_trait]
 impl OrderQueries for InMemoryOrderRepository {
-    async fn find_order(
-        &mut self,
-        id: &OrderId,
-    ) -> Result<Option<OrderView>, RepositoryError> {
+    async fn find_order(&mut self, id: &OrderId) -> Result<Option<OrderView>, RepositoryError> {
         Ok(self.orders.get(id).map(|order| OrderView {
             order_id: order.id().as_str().to_string(),
-            customer_id: order
-                .customer_id()
-                .as_str()
-                .to_string(),
+            customer_id: order.customer_id().as_str().to_string(),
             status: match order.status() {
                 OrderStatus::Draft => "Draft",
                 OrderStatus::Confirmed => "Confirmed",
@@ -75,11 +53,7 @@ mod tests {
     use super::*;
     use application::port::order_queries::OrderView;
     use domain::order::Order;
-    use domain::{
-        CustomerId,
-        Money,
-        ProductId,
-    };
+    use domain::{CustomerId, Money, ProductId};
 
     #[tokio::test]
     async fn read_side_maps_saved_order_to_view() {

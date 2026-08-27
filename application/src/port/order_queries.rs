@@ -1,8 +1,8 @@
 //! Port: the read side for orders. `OrderView` is the read
 //! model queries return.
 
-use async_trait::async_trait;
 use crate::port::order_repository::RepositoryError;
+use async_trait::async_trait;
 use domain::order::OrderId;
 
 // The read model: plain data with no domain types, so query
@@ -17,8 +17,5 @@ pub struct OrderView {
 
 #[async_trait]
 pub trait OrderQueries {
-    async fn find_order(
-        &mut self,
-        id: &OrderId,
-    ) -> Result<Option<OrderView>, RepositoryError>;
+    async fn find_order(&mut self, id: &OrderId) -> Result<Option<OrderView>, RepositoryError>;
 }
