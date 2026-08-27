@@ -1,23 +1,9 @@
 //! Composition root: the only place that wires concrete
-//! infrastructure adapters to the application-layer use cases.
+//! infrastructure adapters to the controller.
 
-use application::{
-    dto::confirm_order::ConfirmOrderCommand,
-    dto::create_order::{
-        CreateOrderCommand,
-        OrderItemCommand,
-    },
-    dto::get_order::GetOrderQuery,
-    usecase::confirm_order::ConfirmOrderService,
-    usecase::create_order::CreateOrderService,
-    usecase::get_order::GetOrderHandler,
-};
-use domain::{
-    CustomerId,
-    Money,
-    OrderId,
-    ProductId,
-};
+mod controller;
+
+use controller::{OrderController, OrderLineInput};
 use infrastructure::{
     in_memory_order_repository::InMemoryOrderRepository,
     order_event_handler::ConsoleOrderEventHandler,
@@ -25,56 +11,33 @@ use infrastructure::{
 
 #[tokio::main]
 async fn main() {
-    let mut repository = InMemoryOrderRepository::new();
+    let mut app = OrderController::new(InMemoryOrderRepository::new(), ConsoleOrderEventHandler);
 
     // Use case: create a draft order.
-    CreateOrderService::execute(
-        &mut repository,
-        CreateOrderCommand {
-            order_id: OrderId::new("order-1").expect("valid id"),
-            customer_id: CustomerId::new("customer-1")
-                .expect("valid id"),
-            items: vec![OrderItemCommand {
-                product_id: ProductId::new("product-1")
-                    .expect("valid id"),
-                quantity: 2,
-                unit_price: Money::new(5000)
-                    .expect("positive amount"),
-            }],
-        },
+    app.create_draft_order(
+        "order-1",
+        "customer-1",
+        &[OrderLineInput {
+            product_id: "product-1",
+            quantity: 2,
+            unit_price_cents: 5000,
+        }],
     )
     .await
     .unwrap();
 
     // Read side: query → handler → OrderView DTO.
-    let view = GetOrderHandler::execute(
-        &mut repository,
-        GetOrderQuery {
-            order_id: OrderId::new("order-1").expect("valid id"),
-        },
-    )
-    .await
-    .unwrap()
-    .unwrap();
+    let view = app
+        .show_order("order-1")
+        .await
+        .unwrap()
+        .expect("order exists");
 
     println!(
         "Order {} for {}: {} cents ({})",
-        view.order_id,
-        view.customer_id,
-        view.total_cents,
-        view.status,
+        view.order_id, view.customer_id, view.total_cents, view.status,
     );
 
     // Use case: confirm it and publish the domain event.
-    let mut event_handler = ConsoleOrderEventHandler;
-
-    ConfirmOrderService::execute(
-        &mut repository,
-        &mut event_handler,
-        ConfirmOrderCommand {
-            order_id: OrderId::new("order-1").expect("valid id"),
-        },
-    )
-    .await
-    .unwrap();
+    app.confirm_order("order-1").await.unwrap();
 }

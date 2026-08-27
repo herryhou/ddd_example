@@ -28,8 +28,10 @@ name = "ddd"
 version = "0.1.0"
 dependencies = [
  "application",
+ "async-trait",
  "domain",
  "infrastructure",
+ "thiserror",
  "tokio",
 ]
 
