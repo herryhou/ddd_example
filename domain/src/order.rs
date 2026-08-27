@@ -133,15 +133,23 @@ impl Order {
             return Err(OrderError::InvalidQuantity);
         }
 
-        // One line per product: adding the same product again
-        // increases the quantity of the existing line at its
-        // original unit price.
+        // One line per product: adding the same product again at
+        // the same price increases the quantity of the existing
+        // line; a different price is rejected so that the event
+        // stream always reconstructs the order.
         if let Some(item) = self
             .items
             .iter_mut()
             .find(|item| item.product_id == product_id)
         {
-            item.quantity += quantity;
+            if item.unit_price != unit_price {
+                return Err(OrderError::PriceMismatch);
+            }
+
+            item.quantity = item
+                .quantity
+                .checked_add(quantity)
+                .expect("line quantity overflow");
         } else {
             self.items.push(OrderItem {
                 product_id: product_id.clone(),
@@ -151,7 +159,9 @@ impl Order {
         }
 
         // The event reports what this call added, not the merged
-        // line total.
+        // line total. Same-price merging means a consumer that
+        // sums quantity × unit_price per event reconstructs the
+        // order's total exactly.
         self.events.push(DomainEvent::ItemAdded {
             order_id: self.id.clone(),
             product_id,
@@ -163,12 +173,12 @@ impl Order {
     }
 
     pub fn confirm(&mut self) -> Result<(), OrderError> {
-        if self.items.is_empty() {
-            return Err(OrderError::CannotConfirmEmptyOrder);
-        }
-
         if self.status != OrderStatus::Draft {
             return Err(OrderError::AlreadyConfirmed);
+        }
+
+        if self.items.is_empty() {
+            return Err(OrderError::CannotConfirmEmptyOrder);
         }
 
         self.status = OrderStatus::Confirmed;
@@ -207,6 +217,8 @@ impl Order {
 pub enum OrderError {
     #[error("quantity must be greater than zero")]
     InvalidQuantity,
+    #[error("product already in order at a different unit price")]
+    PriceMismatch,
     #[error("cannot confirm an empty order")]
     CannotConfirmEmptyOrder,
     #[error("order is already confirmed")]
@@ -242,12 +254,38 @@ mod tests {
             .add_item(
                 ProductId::new("product-1").unwrap(),
                 3,
-                Money::new(5000).unwrap(),
+                Money::new(3000).unwrap(),
             )
             .unwrap();
 
-        // One line at the first unit price: 5 x 3000.
+        // One line at the shared unit price: 5 x 3000.
         assert_eq!(order.total(), Money::new(15000).unwrap());
+    }
+
+    #[test]
+    fn adding_same_product_at_different_price_is_rejected() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+
+        order
+            .add_item(
+                ProductId::new("product-1").unwrap(),
+                2,
+                Money::new(3000).unwrap(),
+            )
+            .unwrap();
+
+        let error = order
+            .add_item(
+                ProductId::new("product-1").unwrap(),
+                3,
+                Money::new(5000).unwrap(),
+            )
+            .unwrap_err();
+
+        assert!(matches!(error, OrderError::PriceMismatch));
     }
 
     #[test]
@@ -312,7 +350,7 @@ mod tests {
             .add_item(
                 ProductId::new("product-1").unwrap(),
                 3,
-                Money::new(5000).unwrap(),
+                Money::new(3000).unwrap(),
             )
             .unwrap();
 
@@ -330,10 +368,42 @@ mod tests {
                     order_id: OrderId::new("order-1").unwrap(),
                     product_id: ProductId::new("product-1").unwrap(),
                     quantity: 3,
-                    unit_price: Money::new(5000).unwrap(),
+                    unit_price: Money::new(3000).unwrap(),
                 },
             ]
         );
+    }
+
+    #[test]
+    fn confirming_empty_order_is_rejected() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+
+        assert!(matches!(
+            order.confirm(),
+            Err(OrderError::CannotConfirmEmptyOrder)
+        ));
+    }
+
+    #[test]
+    fn confirming_twice_is_rejected() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+
+        order
+            .add_item(
+                ProductId::new("product-1").unwrap(),
+                1,
+                Money::new(3000).unwrap(),
+            )
+            .unwrap();
+        order.confirm().unwrap();
+
+        assert!(matches!(order.confirm(), Err(OrderError::AlreadyConfirmed)));
     }
 
     #[test]

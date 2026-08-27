@@ -34,7 +34,10 @@ impl std::ops::Add for Money {
 
     fn add(self, rhs: Self) -> Self {
         Self {
-            cents: self.cents + rhs.cents,
+            cents: self
+                .cents
+                .checked_add(rhs.cents)
+                .expect("money amount overflow"),
         }
     }
 }
@@ -44,7 +47,10 @@ impl std::ops::Mul<u32> for Money {
 
     fn mul(self, rhs: u32) -> Self {
         Self {
-            cents: self.cents * rhs as i64,
+            cents: self
+                .cents
+                .checked_mul(rhs as i64)
+                .expect("money amount overflow"),
         }
     }
 }
@@ -62,5 +68,11 @@ mod tests {
     fn zero_and_positive_amounts_are_accepted() {
         assert_eq!(Money::new(0).unwrap().cents(), 0);
         assert_eq!(Money::new(5).unwrap().cents(), 5);
+    }
+
+    #[test]
+    #[should_panic(expected = "money amount overflow")]
+    fn multiplication_overflow_panics_with_clear_message() {
+        let _ = Money::new(i64::MAX).unwrap() * 2;
     }
 }

@@ -21,6 +21,11 @@ impl InMemoryOrderRepository {
 
 #[async_trait]
 impl OrderRepository for InMemoryOrderRepository {
+    /// Blindly overwrites any previously saved version of the
+    /// order: there is no optimistic concurrency check, so two
+    /// interleaved find → mutate → save sequences on the same
+    /// order silently lose one writer's changes. Add a version
+    /// field with compare-and-swap before any real use.
     async fn save(&mut self, order: Order) -> Result<(), RepositoryError> {
         self.orders.insert(order.id().clone(), order);
 
