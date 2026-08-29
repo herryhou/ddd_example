@@ -18,6 +18,7 @@ ddd/
 ├── domain/             the business model; depends on nothing
 ├── application/        use cases; depends only on domain
 │   ├── dto/            *Command / *Query messages the outside world sends
+│   ├── policy.rs       event-driven policies: react to events, trigger commands
 │   ├── port/           traits the use cases depend on (repo, queries, events)
 │   └── usecase/        one module per use case
 └── infrastructure/     adapters; implements application's ports
@@ -30,8 +31,9 @@ Dependency direction (all arrows point inward):
 ```
 
 `domain` has no dependencies. `application` defines port traits
-(`OrderRepository`, `DomainEventHandler`, `OrderQueries`) and depends
-only on `domain`. `infrastructure` implements those ports with concrete
+(`OrderRepository`, `DomainEventHandler`, `OrderQueries`,
+`ShippingScheduler`) and depends only on `domain`. `infrastructure`
+implements those ports with concrete
 types (in-memory store, console event handler). `main` is the only
 place that knows both sides.
 
@@ -88,6 +90,23 @@ So the read use case is `GetOrderHandler::execute(GetOrderQuery)`,
 not `GetOrderService::execute(GetOrderCommand)`: a "Service" taking a
 "Command" promises state changes this body never makes.
 
+## Event-driven policies
+
+Events are not only observed — a **policy** reacts to them by
+triggering a follow-up command:
+
+```
+OrderConfirmed ─▶ ShipmentPolicy ─▶ ShippingScheduler::schedule(order_id)
+```
+
+`ShipmentPolicy` (`application/src/policy.rs`) is a decorator: it
+implements `DomainEventHandler` itself, forwards every event to the
+wrapped handler, and on `OrderConfirmed` invokes the
+`ShippingScheduler` port. The use cases never know a policy sits in
+the chain — `main` wires `ShipmentPolicy::new(ConsoleOrderEventHandler,
+ConsoleShippingScheduler)` and every service publishes through it
+unchanged.
+
 ## Design decisions
 
 - **Services borrow the repository per call** instead of owning it.
@@ -100,6 +119,9 @@ not `GetOrderService::execute(GetOrderCommand)`: a "Service" taking a
 - **Ports and use cases are async** (`#[async_trait]`, `async fn
   execute`, tokio in `main`), so I/O-backed adapters drop in without
   touching use-case code.
+- **A policy is just another event handler**: reactions to events
+  (ship on confirm) compose by decoration at the composition root, so
+  a new reaction needs no use-case changes.
 - **Tests use only ports**: every service test runs against in-test
   fakes; no infrastructure is loaded.
 
@@ -114,6 +136,7 @@ Order OrderId("order-1") was created for customer CustomerId("customer-1") from 
 Order OrderId("order-1") had 2 x ProductId("product-1") at Money { cents: 5000 } added from domain-event
 Order order-1 for customer-1: 10000 cents (Draft)
 Order OrderId("order-1") was confirmed from domain-event
+Shipment scheduled for order OrderId("order-1") from policy
 ```
 
 ```sh

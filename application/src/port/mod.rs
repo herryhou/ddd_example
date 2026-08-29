@@ -4,3 +4,4 @@
 pub mod event_handler;
 pub mod order_queries;
 pub mod order_repository;
+pub mod shipping;

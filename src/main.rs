@@ -3,15 +3,20 @@
 
 mod controller;
 
+use application::policy::ShipmentPolicy;
 use controller::{OrderController, OrderLineInput};
 use infrastructure::{
+    console_shipping::ConsoleShippingScheduler,
     in_memory_order_repository::InMemoryOrderRepository,
     order_event_handler::ConsoleOrderEventHandler,
 };
 
 #[tokio::main]
 async fn main() {
-    let mut app = OrderController::new(InMemoryOrderRepository::new(), ConsoleOrderEventHandler);
+    // Event-driven policy: forwards events to the console handler
+    // and reacts to OrderConfirmed by scheduling a shipment.
+    let event_handler = ShipmentPolicy::new(ConsoleOrderEventHandler, ConsoleShippingScheduler);
+    let mut app = OrderController::new(InMemoryOrderRepository::new(), event_handler);
 
     // Use case: create a draft order.
     app.create_draft_order(

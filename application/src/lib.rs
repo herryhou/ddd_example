@@ -10,5 +10,6 @@
 //! `<Verb><Entity>Handler`.
 
 pub mod dto;
+pub mod policy;
 pub mod port;
 pub mod usecase;
