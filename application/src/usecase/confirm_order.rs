@@ -59,7 +59,7 @@ pub enum ConfirmOrderError {
 mod tests {
     use super::*;
     use async_trait::async_trait;
-    use domain::order::{DomainEvent, Order, OrderError};
+    use domain::order::{DomainEvent, Order, OrderError, OrderStatus};
     use domain::{CustomerId, Money, OrderId, ProductId};
 
     // Test doubles: the ports defined by the application layer
@@ -87,6 +87,20 @@ mod tests {
 
         async fn find_by_id(&mut self, id: &OrderId) -> Result<Option<Order>, RepositoryError> {
             Ok(self.orders.iter().find(|o| o.id() == id).cloned())
+        }
+
+        async fn find_confirmed_by_customer(
+            &mut self,
+            customer_id: &CustomerId,
+        ) -> Result<Vec<Order>, RepositoryError> {
+            Ok(self
+                .orders
+                .iter()
+                .filter(|order| {
+                    order.customer_id() == customer_id && order.status() == &OrderStatus::Confirmed
+                })
+                .cloned()
+                .collect())
         }
     }
 

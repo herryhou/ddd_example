@@ -1,6 +1,7 @@
 //! The Order aggregate root: value objects, domain events, and
 //! the invariants that guard them.
 
+use super::discount::Discount;
 use super::money::Money;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +18,10 @@ pub enum DomainEvent {
     },
     OrderConfirmed {
         order_id: OrderId,
+    },
+    DiscountApplied {
+        order_id: OrderId,
+        percent: u32,
     },
 }
 
@@ -101,6 +106,7 @@ pub struct Order {
     id: OrderId,
     customer_id: CustomerId,
     items: Vec<OrderItem>,
+    discount: Discount,
     status: OrderStatus,
     events: Vec<DomainEvent>,
 }
@@ -111,6 +117,7 @@ impl Order {
             id: id.clone(),
             customer_id: customer_id.clone(),
             items: Vec::new(),
+            discount: Discount::none(),
             status: OrderStatus::Draft,
             events: Vec::new(),
         };
@@ -173,12 +180,12 @@ impl Order {
     }
 
     pub fn confirm(&mut self) -> Result<(), OrderError> {
-        if self.status != OrderStatus::Draft {
-            return Err(OrderError::AlreadyConfirmed);
-        }
-
         if self.items.is_empty() {
             return Err(OrderError::CannotConfirmEmptyOrder);
+        }
+
+        if self.status != OrderStatus::Draft {
+            return Err(OrderError::AlreadyConfirmed);
         }
 
         self.status = OrderStatus::Confirmed;
@@ -190,10 +197,21 @@ impl Order {
         Ok(())
     }
 
+    pub fn apply_discount(&mut self, discount: Discount) {
+        self.discount = discount;
+
+        self.events.push(DomainEvent::DiscountApplied {
+            order_id: self.id.clone(),
+            percent: discount.percent(),
+        });
+    }
+
     pub fn total(&self) -> Money {
-        self.items.iter().fold(Money::zero(), |sum, item| {
+        let subtotal = self.items.iter().fold(Money::zero(), |sum, item| {
             sum + item.unit_price * item.quantity
-        })
+        });
+
+        self.discount.apply_to(subtotal)
     }
 
     pub fn pull_events(&mut self) -> Vec<DomainEvent> {
@@ -210,6 +228,10 @@ impl Order {
 
     pub fn status(&self) -> &OrderStatus {
         &self.status
+    }
+
+    pub fn discount(&self) -> Discount {
+        self.discount
     }
 }
 
@@ -372,6 +394,55 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn applying_discount_reduces_total() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+
+        order
+            .add_item(
+                ProductId::new("product-1").unwrap(),
+                2,
+                Money::new(3000).unwrap(),
+            )
+            .unwrap();
+        order.apply_discount(Discount::new(10).unwrap());
+
+        // 6000 cents less 10%.
+        assert_eq!(order.total(), Money::new(5400).unwrap());
+    }
+
+    #[test]
+    fn apply_discount_records_discount_applied() {
+        let mut order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+        order.pull_events();
+
+        order.apply_discount(Discount::new(5).unwrap());
+
+        assert_eq!(
+            order.pull_events(),
+            vec![DomainEvent::DiscountApplied {
+                order_id: OrderId::new("order-1").unwrap(),
+                percent: 5,
+            }]
+        );
+    }
+
+    #[test]
+    fn fresh_order_has_no_discount() {
+        let order = Order::create(
+            OrderId::new("order-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+
+        assert_eq!(order.discount(), Discount::none());
     }
 
     #[test]

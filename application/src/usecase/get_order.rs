@@ -56,6 +56,7 @@ mod tests {
             customer_id: "customer-1".to_string(),
             status: "Draft".to_string(),
             total_cents: 10000,
+            discount_percent: 0,
         }
     }
 

@@ -7,6 +7,7 @@ use crate::{
     port::order_repository::{OrderRepository, RepositoryError},
 };
 use domain::order::{Order, OrderError};
+use domain::{Discount, DiscountPolicy, Money};
 
 pub struct CreateOrderService;
 
@@ -24,6 +25,20 @@ impl CreateOrderService {
 
         for item in command.items {
             order.add_item(item.product_id, item.quantity, item.unit_price)?;
+        }
+
+        // The purchasing history earns a discount on this order:
+        // past confirmed orders only, read before the save so this
+        // order never counts toward itself.
+        let history = repository
+            .find_confirmed_by_customer(order.customer_id())
+            .await?;
+        let past_spend = history
+            .iter()
+            .fold(Money::zero(), |sum, past| sum + past.total());
+        let discount = DiscountPolicy.discount_for(past_spend);
+        if discount != Discount::none() {
+            order.apply_discount(discount);
         }
 
         let events = order.pull_events();
@@ -56,8 +71,8 @@ mod tests {
     use crate::dto::create_order::OrderItemCommand;
     use crate::port::event_handler::{DomainEventHandler, EventHandlerError};
     use async_trait::async_trait;
-    use domain::order::DomainEvent;
-    use domain::{CustomerId, Money, OrderId, ProductId};
+    use domain::order::{DomainEvent, OrderStatus};
+    use domain::{CustomerId, Discount, Money, OrderId, ProductId};
 
     // Test doubles: the ports defined by the application layer
     // are all a test needs — no infrastructure required.
@@ -68,6 +83,12 @@ mod tests {
     impl FakeOrderRepository {
         fn empty() -> Self {
             Self { orders: Vec::new() }
+        }
+
+        fn with_order(order: Order) -> Self {
+            Self {
+                orders: vec![order],
+            }
         }
     }
 
@@ -97,6 +118,20 @@ mod tests {
         async fn find_by_id(&mut self, id: &OrderId) -> Result<Option<Order>, RepositoryError> {
             Ok(self.orders.iter().find(|o| o.id() == id).cloned())
         }
+
+        async fn find_confirmed_by_customer(
+            &mut self,
+            customer_id: &CustomerId,
+        ) -> Result<Vec<Order>, RepositoryError> {
+            Ok(self
+                .orders
+                .iter()
+                .filter(|order| {
+                    order.customer_id() == customer_id && order.status() == &OrderStatus::Confirmed
+                })
+                .cloned()
+                .collect())
+        }
     }
 
     fn command(quantity: u32) -> CreateOrderCommand {
@@ -109,6 +144,51 @@ mod tests {
                 unit_price: Money::new(5000).unwrap(),
             }],
         }
+    }
+
+    // A confirmed order that counts toward the customer's
+    // purchasing history.
+    fn history_order(spend_cents: i64) -> Order {
+        let mut order = Order::create(
+            OrderId::new("history-1").unwrap(),
+            CustomerId::new("customer-1").unwrap(),
+        );
+
+        order
+            .add_item(
+                ProductId::new("product-9").unwrap(),
+                1,
+                Money::new(spend_cents).unwrap(),
+            )
+            .unwrap();
+        order.confirm().unwrap();
+        order.pull_events();
+
+        order
+    }
+
+    #[tokio::test]
+    async fn create_applies_discount_from_purchase_history() {
+        let mut repository = FakeOrderRepository::with_order(history_order(50000));
+        let mut event_handler = FakeEventHandler::default();
+
+        CreateOrderService::execute(&mut repository, &mut event_handler, command(1))
+            .await
+            .unwrap();
+
+        let saved = repository
+            .find_by_id(&OrderId::new("order-1").unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+
+        // 5000 cents less the 5% history discount.
+        assert_eq!(saved.total(), Money::new(4750).unwrap());
+        assert_eq!(saved.discount(), Discount::new(5).unwrap());
+        assert!(matches!(
+            event_handler.events.last(),
+            Some(DomainEvent::DiscountApplied { percent: 5, .. })
+        ));
     }
 
     #[tokio::test]

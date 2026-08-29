@@ -34,6 +34,12 @@ impl DomainEventHandler for ConsoleOrderEventHandler {
             DomainEvent::OrderConfirmed { order_id } => {
                 println!("Order {:?} was confirmed from domain-event", order_id);
             }
+            DomainEvent::DiscountApplied { order_id, percent } => {
+                println!(
+                    "Order {:?} received a {}% discount from domain-event",
+                    order_id, percent
+                );
+            }
         }
 
         Ok(())

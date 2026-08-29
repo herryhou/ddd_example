@@ -13,6 +13,7 @@ pub struct OrderView {
     pub customer_id: String,
     pub status: String,
     pub total_cents: i64,
+    pub discount_percent: u32,
 }
 
 #[async_trait]
