@@ -19,7 +19,7 @@ pub enum DiscountError {
 /// Domain service: picks the discount tier for a customer's past
 /// spend. Stateless and side-effect free, so it sits in the domain
 /// layer next to the aggregate it advises.
-pub struct DiscountPolicy;
+pub struct LoyaltyDiscountRule;
 
 impl Discount {
     pub fn new(percent: u32) -> Result<Self, DiscountError> {
@@ -49,7 +49,7 @@ impl Discount {
     }
 }
 
-impl DiscountPolicy {
+impl LoyaltyDiscountRule {
     /// Tiers over the customer's total past spend: $2000 earns
     /// 10%, $500 earns 5%.
     pub fn discount_for(&self, past_spend: Money) -> Discount {
@@ -95,21 +95,21 @@ mod tests {
 
     #[test]
     fn spend_below_every_tier_gets_no_discount() {
-        let discount = DiscountPolicy.discount_for(Money::new(49999).unwrap());
+        let discount = LoyaltyDiscountRule.discount_for(Money::new(49999).unwrap());
 
         assert_eq!(discount, Discount::none());
     }
 
     #[test]
     fn spend_at_first_tier_gets_five_percent() {
-        let discount = DiscountPolicy.discount_for(Money::new(50000).unwrap());
+        let discount = LoyaltyDiscountRule.discount_for(Money::new(50000).unwrap());
 
         assert_eq!(discount, Discount::new(5).unwrap());
     }
 
     #[test]
     fn spend_at_top_tier_gets_ten_percent() {
-        let discount = DiscountPolicy.discount_for(Money::new(200000).unwrap());
+        let discount = LoyaltyDiscountRule.discount_for(Money::new(200000).unwrap());
 
         assert_eq!(discount, Discount::new(10).unwrap());
     }

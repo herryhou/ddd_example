@@ -7,7 +7,7 @@ use crate::{
     port::order_repository::{OrderRepository, RepositoryError},
 };
 use domain::order::{Order, OrderError};
-use domain::{Discount, DiscountPolicy, Money};
+use domain::{Discount, LoyaltyDiscountRule, Money};
 
 pub struct CreateOrderService;
 
@@ -36,7 +36,7 @@ impl CreateOrderService {
         let past_spend = history
             .iter()
             .fold(Money::zero(), |sum, past| sum + past.total());
-        let discount = DiscountPolicy.discount_for(past_spend);
+        let discount = LoyaltyDiscountRule.discount_for(past_spend);
         if discount != Discount::none() {
             order.apply_discount(discount);
         }
